@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   Radar, RadarChart, PolarGrid, PolarAngleAxis, ResponsiveContainer,
 } from 'recharts';
-import { ArrowLeft, Loader2, Plus, Trash2, Lock } from 'lucide-react';
+import { ArrowLeft, Loader2, Plus, Trash2, Lock, Unlock } from 'lucide-react';
 import {
   Dimension, Escala, EstadoEvaluacion, Evaluacion, Respuestas,
   pctDimension, progresoDimension, promedioGeneral,
@@ -152,6 +152,14 @@ export function TableroEditor({ evaluacionId }: { evaluacionId: string }) {
   async function cambiarEstado(nuevo: EstadoEvaluacion) {
     setEstado(nuevo); setStatus('saving');
     try { await guardarEvaluacion(evaluacionId, { estado: nuevo }); setStatus('saved'); }
+    catch { setStatus('error'); }
+  }
+  /** Reabre una evaluación firmada: vuelve a borrador para corregir/completar
+   *  (p. ej. la eficiencia). Quita las firmas para que se vuelva a firmar al cerrar. */
+  async function reabrir() {
+    if (!window.confirm('Reabrir esta evaluación la devuelve a borrador para editarla. Se quitarán las firmas y deberán volver a firmarla al terminar. ¿Continuar?')) return;
+    setEstado('borrador'); setFirmas({}); setStatus('saving');
+    try { await guardarEvaluacion(evaluacionId, { estado: 'borrador', firmas: {} }); setStatus('saved'); }
     catch { setStatus('error'); }
   }
 
@@ -401,8 +409,18 @@ export function TableroEditor({ evaluacionId }: { evaluacionId: string }) {
           <SignaturePad label="Coachee" value={firmas.coachee?.data} firmadoEn={firmas.coachee?.at} readOnly={readOnly} onSign={(d) => firmar('coachee', d)} />
         </div>
         {readOnly && (
-          <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
-            <Lock className="h-4 w-4" /> Evaluación co-firmada y bloqueada. Si hay un error, crea una nueva evaluación.
+          <div className="mt-4 space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4" /> Evaluación co-firmada y bloqueada.
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-emerald-700/80">
+                ¿Faltó capturar algo (p. ej. la eficiencia)? Como coach puedes reabrirla para editarla y volver a firmar.
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={reabrir}>
+                <Unlock className="mr-1.5 h-4 w-4" /> Reabrir para editar
+              </Button>
+            </div>
           </div>
         )}
       </div>
