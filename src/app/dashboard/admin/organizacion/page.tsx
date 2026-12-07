@@ -9,9 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { saveConfiguracion } from '@/lib/teamx/config';
-import { getCicloActivo, semanaDeCiclo, actualizarInicioCiclo } from '@/lib/teamx/evaluacion';
+import { getCicloActivo, semanaDeCiclo, actualizarInicioCiclo, recalcularSemanasPorFecha } from '@/lib/teamx/evaluacion';
 import type { Ciclo } from '@/types/teamx';
-import { AlertCircle, CheckCircle2, Loader2, CalendarClock, RotateCcw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, CalendarClock, RotateCcw, Wand2 } from 'lucide-react';
 
 /** Fecha de hoy en formato YYYY-MM-DD (zona horaria local). */
 const hoyISO = () => new Date().toLocaleDateString('en-CA');
@@ -30,6 +30,7 @@ export default function OrganizacionPage() {
   const [ciclo, setCiclo] = useState<Ciclo | null>(null);
   const [fechaInicio, setFechaInicio] = useState('');
   const [savingCiclo, setSavingCiclo] = useState(false);
+  const [recalc, setRecalc] = useState(false);
 
   useEffect(() => {
     if (organization) {
@@ -58,6 +59,26 @@ export default function OrganizacionPage() {
       toast({ title: 'Error', description: 'No se pudo actualizar el inicio del ciclo.', variant: 'destructive' });
     } finally {
       setSavingCiclo(false);
+    }
+  };
+
+  const recalcularSemanas = async () => {
+    if (!organization || !ciclo) return;
+    const inicio = fechaInicio || ciclo.fechaInicio;
+    if (!window.confirm(`Se recalculará la semana de cada evaluación según su fecha, tomando como semana 1 el ${inicio}. ¿Continuar?`)) return;
+    try {
+      setRecalc(true);
+      // Asegura que el inicio guardado sea el que se ve antes de recalcular.
+      if (inicio !== ciclo.fechaInicio) await actualizarInicioCiclo(ciclo.id, inicio);
+      const base = { ...ciclo, fechaInicio: inicio };
+      const n = await recalcularSemanasPorFecha(organization.id, base);
+      setCiclo(base);
+      setFechaInicio(inicio);
+      toast({ title: 'Tablero realineado', description: `${n} evaluación(es) reubicada(s) según su fecha.` });
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo recalcular las semanas.', variant: 'destructive' });
+    } finally {
+      setRecalc(false);
     }
   };
 
@@ -158,6 +179,16 @@ export default function OrganizacionPage() {
               <Button disabled={savingCiclo} onClick={() => guardarInicioCiclo(hoyISO())}>
                 {savingCiclo ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RotateCcw className="h-4 w-4 mr-2" />}
                 Empezar hoy
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/5">
+              <p className="text-sm text-muted-foreground">
+                ¿El tablero quedó desfasado? <b className="text-foreground">Recalcula las semanas</b>: cada evaluación se reubica según <b className="text-foreground">su fecha</b>, tomando el inicio de arriba como semana 1.
+              </p>
+              <Button variant="outline" disabled={recalc} onClick={recalcularSemanas}>
+                {recalc ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Wand2 className="h-4 w-4 mr-2" />}
+                Recalcular semanas por fecha
               </Button>
             </div>
           </CardContent>

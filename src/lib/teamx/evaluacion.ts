@@ -70,6 +70,36 @@ export async function actualizarInicioCiclo(cicloId: string, fechaISO: string): 
   if (error) throw error;
 }
 
+/** Número de semana (1..semanas) de una fecha respecto al inicio del ciclo. */
+function semanaDeFecha(fechaISO: string | null, inicioISO: string, semanas: number): number {
+  const base = new Date(inicioISO + 'T00:00:00').getTime();
+  const f = new Date((fechaISO || inicioISO) + 'T00:00:00').getTime();
+  const diff = Math.floor((f - base) / (7 * 24 * 3600 * 1000));
+  return Math.min(Math.max(diff + 1, 1), semanas);
+}
+
+/** Realinea el tablero: recalcula la `semana` de CADA evaluación de la organización
+ *  a partir de su fecha real contra el inicio del ciclo. Arregla desajustes cuando
+ *  las semanas se guardaron con un ancla equivocada. Devuelve cuántas se corrigieron. */
+export async function recalcularSemanasPorFecha(orgId: string, ciclo: Ciclo): Promise<number> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('teamx_evaluaciones')
+    .select('id, fecha, semana')
+    .eq('organizacion_id', orgId);
+  if (error) throw error;
+  let cambiadas = 0;
+  for (const e of data ?? []) {
+    const nueva = semanaDeFecha(e.fecha as string | null, ciclo.fechaInicio, ciclo.semanas);
+    if (nueva !== e.semana) {
+      const { error: upErr } = await supabase.from('teamx_evaluaciones').update({ semana: nueva }).eq('id', e.id);
+      if (upErr) throw upErr;
+      cambiadas++;
+    }
+  }
+  return cambiadas;
+}
+
 /* ── Mapear fila → Evaluacion ────────────────────────────────────────────── */
 function rowToEval(row: any): Evaluacion {
   return {
